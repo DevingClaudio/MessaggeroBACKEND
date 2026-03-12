@@ -1,0 +1,25 @@
+{
+  "name": "messaggerobe",
+  "version": "1.0.0",
+  "description": "Back end for Messaggero App",
+  "homepage": "https://github.com/DevingClaudio/MessaggeroBACKEND#readme",
+  "bugs": {
+    "url": "https://github.com/DevingClaudio/MessaggeroBACKEND/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DevingClaudio/MessaggeroBACKEND.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "mariadb": "^3.5.2"
+  }
+}
