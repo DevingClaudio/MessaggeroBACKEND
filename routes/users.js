@@ -5,6 +5,7 @@ const authMiddleware = require("../middleware/auth");
 
 // Search users (public route)
 router.get("/search", async (req, res) => {
+  let conn;
   try {
     const { query } = req.query;
 
@@ -15,34 +16,39 @@ router.get("/search", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     const users = await conn.query(
       "SELECT id, username, profile_picture, status FROM users WHERE username LIKE ? LIMIT 20",
       [`%${query}%`],
     );
 
-    conn.release();
-
     res.json({ success: true, users });
   } catch (err) {
     console.error("Search users error:", err);
     res.status(500).json({ success: false, error: "Failed to search users" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get user profile
 router.get("/:userId", async (req, res) => {
+  let conn;
   try {
     const { userId } = req.params;
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     const users = await conn.query(
       "SELECT id, username, profile_picture, status FROM users WHERE id = ?",
       [userId],
     );
-
-    conn.release();
 
     if (users.length === 0) {
       return res.status(404).json({
@@ -55,11 +61,20 @@ router.get("/:userId", async (req, res) => {
   } catch (err) {
     console.error("Get user error:", err);
     res.status(500).json({ success: false, error: "Failed to get user" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Update user profile (protected)
 router.put("/:userId", authMiddleware, async (req, res) => {
+  let conn;
   try {
     const { userId } = req.params;
     const { username, profilePicture } = req.body;
@@ -73,7 +88,7 @@ router.put("/:userId", authMiddleware, async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     if (username) {
       const existing = await conn.query(
@@ -82,7 +97,6 @@ router.put("/:userId", authMiddleware, async (req, res) => {
       );
 
       if (existing.length > 0) {
-        conn.release();
         return res.status(400).json({
           success: false,
           error: "Username already taken",
@@ -104,7 +118,6 @@ router.put("/:userId", authMiddleware, async (req, res) => {
     }
 
     if (updates.length === 0) {
-      conn.release();
       return res.status(400).json({
         success: false,
         error: "No fields to update",
@@ -123,8 +136,6 @@ router.put("/:userId", authMiddleware, async (req, res) => {
       [userId],
     );
 
-    conn.release();
-
     res.json({
       success: true,
       message: "Profile updated",
@@ -133,6 +144,14 @@ router.put("/:userId", authMiddleware, async (req, res) => {
   } catch (err) {
     console.error("Update user error:", err);
     res.status(500).json({ success: false, error: "Failed to update user" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 

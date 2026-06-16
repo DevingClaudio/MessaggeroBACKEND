@@ -7,6 +7,7 @@ router.use(authMiddleware);
 
 // Create group
 router.post("/", async (req, res) => {
+  let conn;
   try {
     const { name, description } = req.body;
     const userId = req.userId;
@@ -24,7 +25,7 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
     console.log("[CREATE GROUP] Database connection acquired");
 
     // Create group
@@ -43,8 +44,6 @@ router.post("/", async (req, res) => {
     );
     console.log("[CREATE GROUP] Creator added as admin member");
 
-    conn.release();
-
     console.log("[CREATE GROUP] Success - returning group ID:", groupId);
     res.status(201).json({
       success: true,
@@ -58,15 +57,24 @@ router.post("/", async (req, res) => {
   } catch (err) {
     console.error("[CREATE GROUP] Error:", err);
     res.status(500).json({ success: false, error: "Failed to create group" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get all groups for user
 router.get("/", async (req, res) => {
+  let conn;
   try {
     const userId = req.userId;
     console.log(typeof req.userId);
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     const groups = await conn.query(
       `SELECT g.id, g.name, g.description, g.creator_id, g.created_at,
@@ -81,21 +89,36 @@ router.get("/", async (req, res) => {
       [userId.toString()],
     );
 
-    conn.release();
+    // Convert BigInt to Number for JSON serialization
+    const groupsFormatted = groups.map((group) => ({
+      ...group,
+      id: Number(group.id),
+      creator_id: Number(group.creator_id),
+      memberCount: Number(group.memberCount),
+    }));
 
-    res.json({ success: true, groups });
+    res.json({ success: true, groups: groupsFormatted });
   } catch (err) {
     console.error("Get groups error:", err);
     res.status(500).json({ success: false, error: "Failed to get groups" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get group details
 router.get("/:groupId", async (req, res) => {
+  let conn;
   try {
     const { groupId } = req.params;
     const userId = req.userId;
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Verify user is member
     const members = await conn.query(
@@ -104,7 +127,6 @@ router.get("/:groupId", async (req, res) => {
     );
 
     if (members.length === 0) {
-      conn.release();
       return res.status(403).json({
         success: false,
         error: "Unauthorized to access this group",
@@ -124,8 +146,6 @@ router.get("/:groupId", async (req, res) => {
       [groupId],
     );
 
-    conn.release();
-
     res.json({
       success: true,
       group: groups[0],
@@ -134,11 +154,20 @@ router.get("/:groupId", async (req, res) => {
   } catch (err) {
     console.error("Get group error:", err);
     res.status(500).json({ success: false, error: "Failed to get group" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Add member to group
 router.post("/:groupId/members", async (req, res) => {
+  let conn;
   try {
     const { groupId } = req.params;
     const { userId: newUserId } = req.body;
@@ -151,7 +180,7 @@ router.post("/:groupId/members", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Verify requester is admin
     const requester = await conn.query(
@@ -160,7 +189,6 @@ router.post("/:groupId/members", async (req, res) => {
     );
 
     if (requester.length === 0 || requester[0].role !== "admin") {
-      conn.release();
       return res.status(403).json({
         success: false,
         error: "Only admins can add members",
@@ -174,7 +202,6 @@ router.post("/:groupId/members", async (req, res) => {
     );
 
     if (existing.length > 0) {
-      conn.release();
       return res.status(400).json({
         success: false,
         error: "User is already a member",
@@ -187,8 +214,6 @@ router.post("/:groupId/members", async (req, res) => {
       [groupId, newUserId, "member"],
     );
 
-    conn.release();
-
     res.json({
       success: true,
       message: "Member added successfully",
@@ -196,15 +221,24 @@ router.post("/:groupId/members", async (req, res) => {
   } catch (err) {
     console.error("Add member error:", err);
     res.status(500).json({ success: false, error: "Failed to add member" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get group messages
 router.get("/:groupId/messages", async (req, res) => {
+  let conn;
   try {
     const { groupId } = req.params;
     const userId = req.userId;
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Verify user is member
     const members = await conn.query(
@@ -213,7 +247,6 @@ router.get("/:groupId/messages", async (req, res) => {
     );
 
     if (members.length === 0) {
-      conn.release();
       return res.status(403).json({
         success: false,
         error: "Unauthorized to access this group",
@@ -229,17 +262,24 @@ router.get("/:groupId/messages", async (req, res) => {
       [groupId],
     );
 
-    conn.release();
-
     res.json({ success: true, messages });
   } catch (err) {
     console.error("Get messages error:", err);
     res.status(500).json({ success: false, error: "Failed to get messages" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Send message to group
 router.post("/:groupId/messages", async (req, res) => {
+  let conn;
   try {
     const { groupId } = req.params;
     const { content, messageType = "text", fileUrl } = req.body;
@@ -252,7 +292,7 @@ router.post("/:groupId/messages", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Verify user is member
     const members = await conn.query(
@@ -261,7 +301,6 @@ router.post("/:groupId/messages", async (req, res) => {
     );
 
     if (members.length === 0) {
-      conn.release();
       return res.status(403).json({
         success: false,
         error: "Unauthorized to access this group",
@@ -279,8 +318,6 @@ router.post("/:groupId/messages", async (req, res) => {
       groupId,
     ]);
 
-    conn.release();
-
     res.status(201).json({
       success: true,
       message: "Message sent",
@@ -289,6 +326,14 @@ router.post("/:groupId/messages", async (req, res) => {
   } catch (err) {
     console.error("Send message error:", err);
     res.status(500).json({ success: false, error: "Failed to send message" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 

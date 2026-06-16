@@ -7,6 +7,7 @@ router.use(authMiddleware);
 
 // Get or create private chat
 router.post("/", async (req, res) => {
+  let conn;
   try {
     const { otherUserId } = req.body;
     const userId = req.userId;
@@ -25,7 +26,7 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Check if both users exist
     const users = await conn.query("SELECT id FROM users WHERE id IN (?, ?)", [
@@ -34,7 +35,6 @@ router.post("/", async (req, res) => {
     ]);
 
     if (users.length !== 2) {
-      conn.release();
       return res.status(404).json({
         success: false,
         error: "One or both users not found",
@@ -59,8 +59,6 @@ router.post("/", async (req, res) => {
       chatId = result.insertId;
     }
 
-    conn.release();
-
     res.json({
       success: true,
       message: "Chat retrieved or created",
@@ -71,14 +69,23 @@ router.post("/", async (req, res) => {
     res
       .status(500)
       .json({ success: false, error: "Failed to create/get chat" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get all private chats for user
 router.get("/", async (req, res) => {
+  let conn;
   try {
     const userId = req.userId;
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     const chats = await conn.query(
       `SELECT 
@@ -109,21 +116,28 @@ router.get("/", async (req, res) => {
       [userId, userId, userId, userId, userId, userId],
     );
 
-    conn.release();
-
     res.json({ success: true, chats });
   } catch (err) {
     console.error("Get chats error:", err);
     res.status(500).json({ success: false, error: "Failed to get chats" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get messages from private chat
 router.get("/:chatId/messages", async (req, res) => {
+  let conn;
   try {
     const { chatId } = req.params;
     const userId = req.userId;
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Verify user is part of chat
     const chats = await conn.query(
@@ -132,7 +146,6 @@ router.get("/:chatId/messages", async (req, res) => {
     );
 
     if (chats.length === 0) {
-      conn.release();
       return res.status(403).json({
         success: false,
         error: "Unauthorized to access this chat",
@@ -148,17 +161,24 @@ router.get("/:chatId/messages", async (req, res) => {
       [chatId],
     );
 
-    conn.release();
-
     res.json({ success: true, messages });
   } catch (err) {
     console.error("Get messages error:", err);
     res.status(500).json({ success: false, error: "Failed to get messages" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Send message to private chat
 router.post("/:chatId/messages", async (req, res) => {
+  let conn;
   try {
     const { chatId } = req.params;
     const { content, messageType = "text", fileUrl } = req.body;
@@ -171,7 +191,7 @@ router.post("/:chatId/messages", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Verify user is part of chat
     const chats = await conn.query(
@@ -180,7 +200,6 @@ router.post("/:chatId/messages", async (req, res) => {
     );
 
     if (chats.length === 0) {
-      conn.release();
       return res.status(403).json({
         success: false,
         error: "Unauthorized to access this chat",
@@ -199,8 +218,6 @@ router.post("/:chatId/messages", async (req, res) => {
       [chatId],
     );
 
-    conn.release();
-
     res.status(201).json({
       success: true,
       message: "Message sent",
@@ -209,6 +226,14 @@ router.post("/:chatId/messages", async (req, res) => {
   } catch (err) {
     console.error("Send message error:", err);
     res.status(500).json({ success: false, error: "Failed to send message" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 

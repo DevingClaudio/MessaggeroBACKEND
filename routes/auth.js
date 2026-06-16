@@ -9,6 +9,7 @@ const {
 
 // Register
 router.post("/register", async (req, res) => {
+  let conn;
   try {
     const { email, username, password } = req.body;
 
@@ -19,7 +20,7 @@ router.post("/register", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     // Check if user already exists
     const existingUser = await conn.query(
@@ -28,7 +29,6 @@ router.post("/register", async (req, res) => {
     );
 
     if (existingUser.length > 0) {
-      conn.release();
       return res.status(400).json({
         success: false,
         error: "Email or username already exists",
@@ -44,16 +44,15 @@ router.post("/register", async (req, res) => {
       [email, username, passwordHash],
     );
 
-    conn.release();
-
-    const token = generateToken(result.insertId, email);
+    const userId = Number(result.insertId);
+    const token = generateToken(userId, email);
 
     res.status(201).json({
       success: true,
       message: "User registered successfully",
       token,
       user: {
-        id: result.insertId,
+        id: userId,
         email,
         username,
       },
@@ -61,11 +60,20 @@ router.post("/register", async (req, res) => {
   } catch (err) {
     console.error("Registration error:", err);
     res.status(500).json({ success: false, error: "Registration failed" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Login
 router.post("/login", async (req, res) => {
+  let conn;
   try {
     const { email, password } = req.body;
 
@@ -76,7 +84,7 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
 
     const users = await conn.query(
       "SELECT id, email, username, password_hash FROM users WHERE email = ?",
@@ -84,7 +92,6 @@ router.post("/login", async (req, res) => {
     );
 
     if (users.length === 0) {
-      conn.release();
       return res.status(401).json({
         success: false,
         error: "Invalid credentials",
@@ -95,7 +102,6 @@ router.post("/login", async (req, res) => {
     const validPassword = verifyPassword(password, user.password_hash);
 
     if (!validPassword) {
-      conn.release();
       return res.status(401).json({
         success: false,
         error: "Invalid credentials",
@@ -107,16 +113,15 @@ router.post("/login", async (req, res) => {
       user.id,
     ]);
 
-    conn.release();
-
-    const token = generateToken(user.id, user.email);
+    const userId = Number(user.id);
+    const token = generateToken(userId, user.email);
 
     res.json({
       success: true,
       message: "Login successful",
       token,
       user: {
-        id: user.id,
+        id: userId,
         email: user.email,
         username: user.username,
       },
@@ -124,27 +129,48 @@ router.post("/login", async (req, res) => {
   } catch (err) {
     console.error("Login error:", err);
     res.status(500).json({ success: false, error: "Login failed" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
 // Get current user
 router.get("/me", async (req, res) => {
+  let conn;
   try {
-    const conn = await db.getConnection();
+    conn = await db.getConnection();
     const user = await conn.query(
       "SELECT id, email, username, profile_picture, status FROM users WHERE id = ?",
       [req.userId],
     );
-    conn.release();
 
     if (user.length === 0) {
       return res.status(404).json({ success: false, error: "User not found" });
     }
 
-    res.json({ success: true, user: user[0] });
+    const userData = {
+      ...user[0],
+      id: Number(user[0].id),
+    };
+
+    res.json({ success: true, user: userData });
   } catch (err) {
     console.error("Get user error:", err);
     res.status(500).json({ success: false, error: "Failed to get user" });
+  } finally {
+    if (conn) {
+      try {
+        conn.release();
+      } catch (releaseErr) {
+        console.error("Error releasing connection:", releaseErr);
+      }
+    }
   }
 });
 
